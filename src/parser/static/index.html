@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LiteParse Workbench</title>
+  <meta name="description" content="Local document parser workbench powered by LiteParse and OCRia-nano-1 on CPU.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar__inner">
+      <div class="brand">
+        <a href="/" class="brand__mark" aria-label="LiteParse Workbench home">LiteParse</a>
+        <span class="brand__status" id="model-status" role="status">OCRia-nano-1 ready on CPU</span>
+      </div>
+
+      <form class="toolbar" id="controls-form" novalidate>
+        <div class="field">
+          <label class="field__label" for="layout-mode">Layout profile</label>
+          <div class="select-wrap">
+            <select class="select" id="layout-mode" name="layout">
+              <option value="auto" selected>Auto (detect Peraturan RI)</option>
+              <option value="legal-id">Peraturan / Legal RI</option>
+              <option value="standard">Standard LayoutNet</option>
+            </select>
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="ocr-mode">Engine</label>
+          <div class="select-wrap">
+            <select class="select" id="ocr-mode" name="ocr">
+              <option value="ocria-nano" selected>OCRia-nano-1 (OCR + LayoutNet)</option>
+              <option value="paddleocr-vl-1.6">PaddleOCR-VL-1.6 (0.9B VLM)</option>
+              <option value="tesseract">Tesseract OCR</option>
+              <option value="off">Native text only (no OCR)</option>
+            </select>
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="field" id="vl-task-field" hidden>
+          <label class="field__label" for="vl-task">VL task</label>
+          <div class="select-wrap">
+            <select class="select" id="vl-task" name="vl_task">
+              <option value="ocr" selected>OCR (full page)</option>
+              <option value="table">Table Recognition</option>
+              <option value="formula">Formula Recognition</option>
+              <option value="chart">Chart Recognition</option>
+              <option value="spotting">Spotting (with boxes)</option>
+              <option value="seal">Seal Recognition</option>
+            </select>
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="field" id="vl-url-field" hidden>
+          <label class="field__label" for="vl-url">VL endpoint</label>
+          <input class="input input--endpoint" id="vl-url" name="vl_url" type="text" inputmode="url" autocomplete="off" placeholder="auto / http://127.0.0.1:1234/v1">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="dpi-select">Render DPI</label>
+          <div class="select-wrap">
+            <select class="select" id="dpi-select" name="dpi">
+              <option value="150">150 DPI</option>
+              <option value="250" selected>250 DPI</option>
+              <option value="300">300 DPI</option>
+            </select>
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="pages-input">Pages</label>
+          <input class="input input--pages" id="pages-input" name="pages" type="text" inputmode="text" autocomplete="off" placeholder="1-5, 10">
+        </div>
+
+        <button class="btn" id="reparse-btn" type="button" hidden>Re-run parse</button>
+
+        <div class="file-trigger">
+          <input id="file-input" name="document" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.tiff,.tif,.bmp,.gif,.svg,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.odt,.ods,.odp,.rtf,.csv,.tsv" aria-label="Upload document to parse">
+          <label class="btn btn--primary" for="file-input" id="upload-label">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <path d="M8 11V2.5M8 2.5L4.5 6M8 2.5L11.5 6M2.5 13.5H13.5"/>
+            </svg>
+            <span>Upload document</span>
+          </label>
+        </div>
+      </form>
+    </div>
+  </header>
+
+  <main class="main" id="app-main">
+    <section class="alert-panel" id="error-state" role="alert" hidden>
+      <div class="alert-panel__body">
+        <h2 class="alert-panel__title">Document parse failed</h2>
+        <p class="alert-panel__msg" id="error-message"></p>
+        <div class="password-row" id="password-box" hidden>
+          <div class="field">
+            <label class="field__label" for="pdf-password">Document password</label>
+            <input class="input" id="pdf-password" name="password" type="password" autocomplete="off">
+          </div>
+          <button class="btn" id="unlock-btn" type="button">Decrypt and parse</button>
+        </div>
+      </div>
+      <button class="btn btn--compact" id="dismiss-error-btn" type="button">Clear error</button>
+    </section>
+
+    <section class="sheet drop-sheet" id="empty-state" aria-labelledby="empty-heading">
+      <div class="drop-sheet__lead">
+        <h1 class="drop-sheet__title" id="empty-heading">Drop a PDF, scan, or image to inspect its text and tables.</h1>
+        <p class="drop-sheet__copy">Everything runs locally on your Mac through LiteParse and OCRia-nano-1. Drop a file anywhere on this sheet, paste a screenshot from your clipboard, or run one of the sample documents below.</p>
+        <div class="drop-sheet__actions">
+          <button class="btn" id="choose-empty-btn" type="button">Choose file from disk</button>
+          <button class="btn" id="sample-peraturan-btn" type="button">Try Peraturan RI (2 pages)</button>
+          <button class="btn" id="sample-scan-btn" type="button">Try scanned table (OCR)</button>
+          <button class="btn" id="sample-pdf-btn" type="button">Try native PDF</button>
+        </div>
+      </div>
+
+      <div class="drop-sheet__spec">
+        <h2>Local runtime configuration</h2>
+        <dl class="spec-list">
+          <div class="spec-list__row">
+            <dt>Model pipeline</dt>
+            <dd>OCRia-nano-1 (8.1M ONNX) &amp; PaddleOCR-VL-1.6 (0.9B VLM)</dd>
+          </div>
+          <div class="spec-list__row">
+            <dt>PaddleOCR-VL-1.6</dt>
+            <dd id="paddle-vl-spec">Checking local runtime / VLM server…</dd>
+          </div>
+          <div class="spec-list__row">
+            <dt>Supported inputs</dt>
+            <dd>PDF, PNG, JPEG, WebP, TIFF, BMP, Office files</dd>
+          </div>
+          <div class="spec-list__row">
+            <dt>Network calls during parse</dt>
+            <dd class="num">0</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="loading-grid" id="loading-state" aria-live="polite" hidden>
+      <div class="sheet skeleton-pane">
+        <div class="skeleton-status">
+          <span class="spinner keep-motion" aria-hidden="true"></span>
+          <span id="loading-label">Running OCRia-nano-1 and LayoutNet on document…</span>
+        </div>
+        <div class="skeleton-block skeleton-block--page"></div>
+      </div>
+      <div class="sheet skeleton-pane">
+        <div class="skeleton-block skeleton-block--short"></div>
+        <div class="skeleton-block"></div>
+        <div class="skeleton-block skeleton-block--mid"></div>
+        <div class="skeleton-block"></div>
+        <div class="skeleton-block skeleton-block--mid"></div>
+      </div>
+    </section>
+
+    <section id="full-state" hidden>
+      <div class="ledger-bar" aria-label="Document summary">
+        <div class="ledger-bar__doc">
+          <h1 class="ledger-bar__name" id="doc-filename">document.pdf</h1>
+          <span class="chip" id="doc-ocr-chip">OCRia-nano-1</span>
+          <span class="chip" id="doc-layout-chip">Standard layout</span>
+        </div>
+        <dl class="ledger-bar__stats">
+          <div class="stat-pair">
+            <dt>Pages</dt>
+            <dd id="stat-pages">1</dd>
+          </div>
+          <div class="stat-pair">
+            <dt>OCR pages</dt>
+            <dd id="stat-ocr-pages">0</dd>
+          </div>
+          <div class="stat-pair">
+            <dt>Layout blocks</dt>
+            <dd id="stat-blocks">0</dd>
+          </div>
+          <div class="stat-pair">
+            <dt>Text items</dt>
+            <dd id="stat-items">0</dd>
+          </div>
+          <div class="stat-pair">
+            <dt>Parse time</dt>
+            <dd id="stat-time">0 ms</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div class="workbench">
+        <section class="sheet pane" aria-label="Rendered document page">
+          <div class="pane__head">
+            <div class="pane__title-group">
+              <div class="pager">
+                <button class="btn btn--compact" id="prev-page-btn" type="button" aria-label="Previous page">Prev</button>
+                <span class="pager__count" id="page-indicator">1 / 1</span>
+                <button class="btn btn--compact" id="next-page-btn" type="button" aria-label="Next page">Next</button>
+              </div>
+              <span class="chip" id="page-mode-chip">Native text</span>
+            </div>
+
+            <label class="check-toggle" for="overlay-toggle">
+              <input type="checkbox" id="overlay-toggle" checked>
+              <span>Layout boxes</span>
+            </label>
+          </div>
+
+          <div class="canvas-well">
+            <div class="page-stage" id="page-stage">
+              <img id="page-image" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=" alt="Rendered page preview" width="612" height="792">
+              <svg class="bbox-layer" id="bbox-svg" aria-label="Detected layout blocks overlay"></svg>
+            </div>
+            <div class="coord-readout">
+              <span id="hover-kind">Hover or click a box on the sheet to inspect its coordinates.</span>
+              <span class="coord-readout__mono" id="hover-coords"></span>
+            </div>
+          </div>
+        </section>
+
+        <section class="sheet pane" aria-label="Extracted document output">
+          <div class="pane__head">
+            <div class="tablist" role="tablist" aria-label="Output format">
+              <button class="tab" role="tab" type="button" id="tab-rendered" aria-selected="true" aria-controls="panel-rendered" data-tab="rendered">Rendered</button>
+              <button class="tab" role="tab" type="button" id="tab-markdown" aria-selected="false" aria-controls="panel-markdown" data-tab="markdown" tabindex="-1">Markdown</button>
+              <button class="tab" role="tab" type="button" id="tab-blocks" aria-selected="false" aria-controls="panel-blocks" data-tab="blocks" tabindex="-1">Layout blocks</button>
+              <button class="tab" role="tab" type="button" id="tab-text" aria-selected="false" aria-controls="panel-text" data-tab="text" tabindex="-1">Plain text</button>
+              <button class="tab" role="tab" type="button" id="tab-json" aria-selected="false" aria-controls="panel-json" data-tab="json" tabindex="-1">JSON</button>
+            </div>
+
+            <div class="output-actions">
+              <span class="copy-state" id="copy-status" aria-live="polite"></span>
+              <button class="btn btn--compact" id="copy-btn" type="button">Copy</button>
+              <button class="btn btn--compact" id="download-btn" type="button">Download</button>
+            </div>
+          </div>
+
+          <div class="tabpanel" role="tabpanel" id="panel-rendered" aria-labelledby="tab-rendered">
+            <div class="rendered-doc" id="rendered-output"></div>
+          </div>
+
+          <div class="tabpanel" role="tabpanel" id="panel-markdown" aria-labelledby="tab-markdown" hidden>
+            <pre class="code-output" id="markdown-output"></pre>
+          </div>
+
+          <div class="tabpanel" role="tabpanel" id="panel-blocks" aria-labelledby="tab-blocks" hidden>
+            <div class="blocks-list" id="blocks-output"></div>
+          </div>
+
+          <div class="tabpanel" role="tabpanel" id="panel-text" aria-labelledby="tab-text" hidden>
+            <pre class="code-output" id="text-output"></pre>
+          </div>
+
+          <div class="tabpanel" role="tabpanel" id="panel-json" aria-labelledby="tab-json" hidden>
+            <pre class="code-output" id="json-output"></pre>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer__inner">
+      <span>LiteParse 2.21.1 with OCRia-nano-1 (ONNX Runtime CPU)</span>
+      <span>CLI equivalent: <code>lit parse document.pdf --format markdown</code></span>
+    </div>
+  </footer>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

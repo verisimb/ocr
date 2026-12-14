@@ -1,0 +1,28 @@
+[project]
+name = "parser"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Very Simbolon", email = "verisimb@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "liteparse==2.21.1",
+]
+
+[project.optional-dependencies]
+paddleocr-vl = [
+    "transformers>=5.0.0",
+    "torch>=2.5.0",
+    "pillow>=10.0.0",
+    "accelerate>=1.0.0",
+]
+
+[project.scripts]
+parser = "parser:main"
+parser-ui = "parser:serve_ui"
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13.0"]
+build-backend = "uv_build"
